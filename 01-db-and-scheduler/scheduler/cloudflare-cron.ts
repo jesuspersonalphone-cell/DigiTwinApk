@@ -1,0 +1,21 @@
+export interface Env {
+  MANUS_WORKER_URL: string;
+  MANUS_WORKER_TOKEN: string;
+}
+
+export default {
+  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    const headers = { authorization: `Bearer ${env.MANUS_WORKER_TOKEN}` };
+    const due = await fetch(`${env.MANUS_WORKER_URL}/internal/find-due-jobs`, { headers });
+    if (!due.ok) throw new Error(`find-due-jobs failed: ${due.status}`);
+    const data = (await due.json()) as { jobs?: unknown[] };
+    const jobs = data.jobs ?? [];
+    if (jobs.length === 0) return;
+    const wake = await fetch(`${env.MANUS_WORKER_URL}/internal/wake`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ jobs }),
+    });
+    if (!wake.ok) throw new Error(`wake failed: ${wake.status}`);
+  },
+};
